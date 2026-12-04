@@ -77,6 +77,8 @@ dialog textarea{min-height:80px}
   <button data-v="scene"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="1"/><path d="M3 9h18M7 5v4M12 5v4M17 5v4"/></svg>Cảnh</button>
   <button data-v="upload"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3z"/><path d="M12 16v-5M9.5 13.5L12 11l2.5 2.5"/></svg>Tệp tải lên</button>
   <div class="sep"></div>
+  <button data-v="lib"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16 5l3.5-1 2.5 15.5-3.5 1z"/></svg>Thư viện mẫu</button>
+  <div class="sep"></div>
   <div class="grp">Công cụ</div>
   <button id="newTool"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tạo công cụ</button>
   <div id="toolList"></div>
@@ -207,6 +209,7 @@ $('q').oninput=render;
 function render(){
   const V=$('view'),q=$('q').value.toLowerCase();V.innerHTML='';
   if(view==='set')return renderSet(V);
+  if(view==='lib')return renderLib(V,q);
   if(KIND[view]){
     V.insertAdjacentHTML('beforeend',`<h2>${KIND[view]}</h2>`);const g=document.createElement('div');g.className='grid';V.appendChild(g);
     const nb=document.createElement('button');nb.className='tile new';nb.innerHTML=`<b>+</b><span>${view==='char'?'Nhân vật mới':view==='scene'?'Cảnh mới':'Tải tệp lên'}</span>`;nb.onclick=()=>assetDlg(view);g.appendChild(nb);
@@ -264,6 +267,37 @@ function outDlg(o){
     try{if(o.type==='img'){const im=await blobB64(o.blob);const bl=await genImage(`Edit this image: ${t}. Keep everything else unchanged, same people and product.`,[im],o.ar,o.res);await saveOut({type:'img',blob:bl,prompt:'Sửa: '+t,refs:o.refs,ar:o.ar,res:o.res})}
       else{if(!o.iid)throw new Error('Video này không sửa tiếp được, hãy tạo mới.');const r=await genVideo({model:MODELS.vid,input:t,previous_interaction_id:o.iid,response_format:{type:'video',aspect_ratio:o.ar,resolution:o.res}},s=>b.textContent=s+'s');await saveOut({type:'vid',blob:r.blob,iid:r.iid,prompt:'Sửa: '+t,refs:o.refs,ar:o.ar,res:o.res})}
       D.close();log('Đã sửa xong, bản mới nằm đầu danh sách.')}catch(err){log(err.message,1);b.disabled=false;b.textContent='Áp dụng'}};
+  D.showModal()}
+
+
+// ---------- sample library (from company fanpage, stored in repo /samples) ----------
+let LIB=null,libCat='Tất cả';
+async function loadLib(){if(LIB)return LIB;try{const r=await fetch('samples/manifest.json',{cache:'no-cache'});LIB=r.ok?await r.json():[]}catch(e){LIB=[]}return LIB}
+async function renderLib(V,q){
+  V.innerHTML='<h2>Thư viện mẫu <span style="color:var(--mut);font-size:14px">ảnh & video lấy từ fanpage công ty</span></h2><p class="empty">Đang tải...</p>';
+  const L=await loadLib();if(view!=='lib')return;
+  if(!L.length){V.innerHTML='<h2>Thư viện mẫu</h2><p class="empty">Chưa có mẫu (thư viện chỉ hiện khi mở công cụ qua link web).</p>';return}
+  const cats=['Tất cả','Video',...new Set(L.filter(x=>x.type==='img').map(x=>x.cat))];
+  const items=L.filter(x=>(libCat==='Tất cả'||(libCat==='Video'?x.type==='vid':x.cat===libCat))&&(x.cat+' '+x.page).toLowerCase().includes(q));
+  V.innerHTML=`<h2>Thư viện mẫu <span style="color:var(--mut);font-size:14px">(${items.length}) · nguồn: ${esc(L[0].page)}</span></h2><div class="fil"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))"></div>`;
+  const F=V.querySelector('.fil');cats.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.setAttribute('aria-pressed',c===libCat);b.onclick=()=>{libCat=c;render()};F.appendChild(b)});
+  const G=V.querySelector('.grid');
+  items.forEach(x=>{const t=document.createElement('button');t.className='tile';const m=document.createElement(x.type==='vid'?'video':'img');m.src='samples/'+x.file;if(x.type==='vid'){m.muted=true;m.preload='metadata';m.loop=true;t.onmouseenter=()=>m.play().catch(()=>{});t.onmouseleave=()=>m.pause()}else m.loading='lazy';
+    t.appendChild(m);const n=document.createElement('span');n.className='nm';n.textContent=(x.type==='vid'?'▶ ':'')+x.cat+(x.dur?` · ${x.dur}s`:'');t.appendChild(n);t.onclick=()=>libDlg(x);G.appendChild(t)})}
+async function libBlob(x){return fetch('samples/'+x.file).then(r=>r.blob())}
+function libDlg(x){
+  D.innerHTML=`<div class="det"></div><p></p><div class="row" style="justify-content:flex-start">
+  <a class="go" id="lDl" style="text-decoration:none" download>Tải về</a>
+  ${x.type==='img'?'<button class="ghost" id="lRef">Dùng làm tham chiếu</button><button class="ghost" id="lSim">Tạo ảnh tương tự</button><button class="ghost" id="lVid">Làm video từ ảnh này</button>':'<button class="ghost" id="lCopy">Tạo video theo phong cách này</button>'}
+  <button class="ghost" id="lX" style="margin-left:auto">Đóng</button></div>`;
+  const m=document.createElement(x.type==='vid'?'video':'img');m.src='samples/'+x.file;if(x.type==='vid'){m.controls=true;m.playsInline=true}D.querySelector('.det').appendChild(m);
+  D.querySelector('p').textContent=`${x.type==='vid'?'Video':'Ảnh'} mẫu · ${x.cat} · ${x.page}${x.w?` · ${x.w}×${x.h}`:''}${x.dur?` · ${x.dur} giây`:''}`;
+  $('lDl').href='samples/'+x.file;$('lDl').download=x.file;$('lX').onclick=()=>D.close();
+  const asUpload=async()=>{const im=await blobB64(await libBlob(x));const o={id:uid(),kind:'upload',name:`${x.cat} (mẫu)`,desc:`Ảnh mẫu fanpage – ${x.cat}`,imgs:[im],t:Date.now()};await put('assets',o);cache.assets.push(o);sel.add(o.id);renderChips();return o};
+  if($('lRef'))$('lRef').onclick=async()=>{await asUpload();D.close();log('Đã thêm vào Tệp tải lên và chọn làm tham chiếu.')};
+  if($('lSim'))$('lSim').onclick=async()=>{await asUpload();$('mode').value='img';setRes();$('prompt').value=`Tạo ảnh mới cùng phong cách, bố cục, ánh sáng và chất liệu đồng như ảnh mẫu "${x.cat}", sản phẩm: `;D.close();$('prompt').focus()};
+  if($('lVid'))$('lVid').onclick=async()=>{startFrame={id:'lib_'+x.file,blob:await libBlob(x)};$('mode').value='vid';setRes();renderChips();D.close();log('Đã chọn ảnh mẫu làm khung đầu video. Gõ chuyển động rồi bấm Tạo.')};
+  if($('lCopy'))$('lCopy').onclick=()=>{$('mode').value='vid';setRes();$('ar').value='9:16';$('prompt').value='Video ngắn giới thiệu đồ đồng thờ cúng Đệ Nhất Đỉnh, góc quay cận cảnh chậm lướt qua chi tiết hoa văn đúc, ánh sáng vàng ấm, nhạc nền truyền thống, lời thoại tiếng Việt: ';D.close();$('prompt').focus()};
   D.showModal()}
 
 // ---------- tools (saved templates) ----------
