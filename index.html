@@ -346,7 +346,7 @@ load().then(importPresets).catch(e=>log('Trình duyệt chặn lưu trữ: '+e.m
 // ---------- preset characters shipped with the site (samples/characters.json) ----------
 async function importPresets(){try{const r=await fetch('samples/characters.json',{cache:'no-cache'});if(!r.ok)return;const P=await r.json();
   const done=new Set(((await get('kv','presets'))||{v:[]}).v);let n=0;
-  for(const c of P){if(done.has(c.key))continue;const bl=await fetch('samples/'+c.file).then(x=>x.blob());const o={id:'p_'+c.key,kind:c.kind,name:c.name,desc:c.desc,imgs:[await blobB64(bl)],t:Date.now()+n++,preset:true};await put('assets',o);done.add(c.key)}
+  for(const c of P){if(done.has(c.key))continue;const imgs=[];for(const f of [c.file,c.file2].filter(Boolean))imgs.push(await blobB64(await fetch('samples/'+f).then(x=>x.blob())));const o={id:'p_'+c.key,kind:c.kind,name:c.name,desc:c.desc,imgs,t:Date.now()+n++,preset:true};await put('assets',o);done.add(c.key)}
   if(n){await put('kv',{id:'presets',v:[...done]});await load()}}catch(e){}}
 
 }
