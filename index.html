@@ -342,7 +342,13 @@ function renderSet(V){V.innerHTML=`<h2>Cài đặt</h2><div style="max-width:560
       await put('kv',{id:'models',v:MODELS});info();$('keySt').textContent='Key hợp lệ ✓';log('Key hợp lệ. Đã chọn model mới nhất.')}catch(err){$('keySt').textContent='Key lỗi';log(err.message,1)}
     b.disabled=false;b.textContent='Lưu & kiểm tra'}}
 get('kv','proj').then(v=>{if(v)$('projName').textContent=v.v}).catch(()=>{});
-load().catch(e=>log('Trình duyệt chặn lưu trữ: '+e.message,1));
+load().then(importPresets).catch(e=>log('Trình duyệt chặn lưu trữ: '+e.message,1));
+// ---------- preset characters shipped with the site (samples/characters.json) ----------
+async function importPresets(){try{const r=await fetch('samples/characters.json',{cache:'no-cache'});if(!r.ok)return;const P=await r.json();
+  const done=new Set(((await get('kv','presets'))||{v:[]}).v);let n=0;
+  for(const c of P){if(done.has(c.key))continue;const bl=await fetch('samples/'+c.file).then(x=>x.blob());const o={id:'p_'+c.key,kind:c.kind,name:c.name,desc:c.desc,imgs:[await blobB64(bl)],t:Date.now()+n++,preset:true};await put('assets',o);done.add(c.key)}
+  if(n){await put('kv',{id:'presets',v:[...done]});await load()}}catch(e){}}
+
 }
 </script>
 </body>
