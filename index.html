@@ -277,13 +277,29 @@ async function renderLib(V,q){
   V.innerHTML='<h2>Thư viện mẫu <span style="color:var(--mut);font-size:14px">ảnh & video lấy từ fanpage công ty</span></h2><p class="empty">Đang tải...</p>';
   const L=await loadLib();if(view!=='lib')return;
   if(!L.length){V.innerHTML='<h2>Thư viện mẫu</h2><p class="empty">Chưa có mẫu (thư viện chỉ hiện khi mở công cụ qua link web).</p>';return}
-  const cats=['Tất cả','Video',...new Set(L.filter(x=>x.type==='img').map(x=>x.cat))];
-  const items=L.filter(x=>(libCat==='Tất cả'||(libCat==='Video'?x.type==='vid':x.cat===libCat))&&(x.cat+' '+x.page).toLowerCase().includes(q));
-  V.innerHTML=`<h2>Thư viện mẫu <span style="color:var(--mut);font-size:14px">(${items.length}) · nguồn: ${esc(L[0].page)}</span></h2><div class="fil"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))"></div>`;
+  const cats=['Tất cả','Video',...new Set(L.filter(x=>x.type==='yt').map(x=>x.cat)),...new Set(L.filter(x=>x.type==='img').map(x=>x.cat))];
+  const items=L.filter(x=>(libCat==='Tất cả'||(libCat==='Video'?x.type==='vid':x.cat===libCat))&&(x.cat+' '+x.page+' '+(x.title||'')).toLowerCase().includes(q));
+  V.innerHTML=`<h2>Thư viện mẫu <span style="color:var(--mut);font-size:14px">(${items.length}) · nguồn: fanpage Đồ Đồng Đồ Thờ & YouTube @denhatdinh</span></h2><div class="fil"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))"></div>`;
   const F=V.querySelector('.fil');cats.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.setAttribute('aria-pressed',c===libCat);b.onclick=()=>{libCat=c;render()};F.appendChild(b)});
   const G=V.querySelector('.grid');
-  items.forEach(x=>{const t=document.createElement('button');t.className='tile';const m=document.createElement(x.type==='vid'?'video':'img');m.src='samples/'+x.file;if(x.type==='vid'){m.muted=true;m.preload='metadata';m.loop=true;t.onmouseenter=()=>m.play().catch(()=>{});t.onmouseleave=()=>m.pause()}else m.loading='lazy';
+  items.forEach(x=>{const t=document.createElement('button');t.className='tile';if(x.type==='yt'){const m=document.createElement('img');m.loading='lazy';m.src=`https://i.ytimg.com/vi/${x.yt}/hqdefault.jpg`;m.alt='';t.appendChild(m);const n=document.createElement('span');n.className='nm';n.textContent='▶ '+x.title+(x.len?` · ${x.len}`:'');t.appendChild(n);t.onclick=()=>ytDlg(x);G.appendChild(t);return}
+    const m=document.createElement(x.type==='vid'?'video':'img');m.src='samples/'+x.file;if(x.type==='vid'){m.muted=true;m.preload='metadata';m.loop=true;t.onmouseenter=()=>m.play().catch(()=>{});t.onmouseleave=()=>m.pause()}else m.loading='lazy';
     t.appendChild(m);const n=document.createElement('span');n.className='nm';n.textContent=(x.type==='vid'?'▶ ':'')+x.cat+(x.dur?` · ${x.dur}s`:'');t.appendChild(n);t.onclick=()=>libDlg(x);G.appendChild(t)})}
+
+function ytDlg(x){
+  const url='https://www.youtube.com/'+(x.short?'shorts/':'watch?v=')+x.yt;
+  D.innerHTML=`<div class="det"><iframe style="width:100%;${x.short?'aspect-ratio:9/16;max-height:62vh':'aspect-ratio:16/9'};border:0;border-radius:10px;background:#000" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p></p>
+  <div class="row" style="justify-content:flex-start"><a class="go" id="yO" style="text-decoration:none" target="_blank" rel="noopener">Mở trên YouTube</a>
+  <button class="ghost" id="yA">✦ AI xem video & viết prompt tương tự</button><button class="ghost" id="yX" style="margin-left:auto">Đóng</button></div>`;
+  D.querySelector('iframe').src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(x.yt);
+  D.querySelector('p').textContent=`${x.cat} · ${x.page} · ${x.title}${x.len?' · '+x.len:''}`;
+  $('yO').href=url;$('yX').onclick=()=>D.close();
+  $('yA').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='AI đang xem video...';
+    try{const j=await api(`models/${MODELS.txt}:generateContent`,{contents:[{role:'user',parts:[{fileData:{fileUri:'https://www.youtube.com/watch?v='+x.yt}},{text:`Đây là video mẫu của thương hiệu đồ đồng thờ cúng Đệ Nhất Đỉnh. Phân tích cách mở đầu, góc máy, nhịp dựng, ánh sáng, âm thanh, lời thoại. Sau đó viết MỘT prompt tiếng Anh (tối đa 120 từ) để AI tạo video ${x.short?'dọc 9:16':'ngang 16:9'} khoảng 8-10 giây cùng phong cách cho sản phẩm mới; lời thoại (nếu có) bằng tiếng Việt. Chỉ trả về prompt.`}]}]});
+      const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(!t)throw new Error('AI không trả về prompt.');
+      $('prompt').value=t;$('mode').value='vid';setRes();$('ar').value=x.short?'9:16':'16:9';D.close();log('Đã viết prompt theo phong cách video mẫu. Sửa tên sản phẩm nếu cần rồi bấm Tạo.')}
+    catch(err){log(err.message,1);b.disabled=false;b.textContent='✦ Thử lại'}};
+  D.showModal()}
 async function libBlob(x){return fetch('samples/'+x.file).then(r=>r.blob())}
 function libDlg(x){
   D.innerHTML=`<div class="det"></div><p></p><div class="row" style="justify-content:flex-start">
